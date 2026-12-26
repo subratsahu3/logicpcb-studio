@@ -12,6 +12,8 @@ import {
   Redo2,
   RotateCcw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   StepForward,
   Table2,
   Trash2,
@@ -22,6 +24,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { DiagnosticsView } from './components/DiagnosticsView';
 import { LogicPCBLogo } from './components/LogicPCBLogo';
 import { PcbCanvas } from './components/PcbCanvas';
 import { SchematicCanvas } from './components/SchematicCanvas';
@@ -29,6 +32,7 @@ import { TruthTableView } from './components/TruthTableView';
 import { WaveformView } from './components/WaveformView';
 import { CATEGORY_META, COMPONENT_LIBRARY, COMPONENT_LIST } from './data/componentLibrary';
 import { PRESET_CIRCUITS } from './data/presets';
+import { runCircuitDiagnostics } from './engine/diagnostics';
 import { downloadTextFile } from './engine/pcb';
 import { stepSimulation } from './engine/simulator';
 import {
@@ -54,6 +58,7 @@ export default function App() {
   const [zoom, setZoom] = useState(1);
   const [search, setSearch] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [stressSweepRun, setStressSweepRun] = useState(false);
   const [history, setHistory] = useState<WaveformSample[]>([]);
   const [undoStack, setUndoStack] = useState<CircuitProject[]>([]);
   const [redoStack, setRedoStack] = useState<CircuitProject[]>([]);
@@ -94,6 +99,12 @@ export default function App() {
     internalRef.current = res.internalStates;
     return res;
   }, [project.components, project.wires]);
+
+  // Live Electrical Rule Check & fault diagnostics
+  const diagnostics = useMemo(
+    () => runCircuitDiagnostics(project.components, project.wires, sim.pinValues, stressSweepRun),
+    [project.components, project.wires, sim.pinValues, stressSweepRun]
+  );
 
   // Audible Piezo Buzzer synthesis via Web Audio API
   useEffect(() => {
@@ -196,6 +207,7 @@ export default function App() {
     const preset = PRESET_CIRCUITS[key];
     if (!preset) return;
     internalRef.current = {};
+    setStressSweepRun(false);
     setProject(structuredClone(preset));
     setSelectedId(null);
     setHistory([]);
@@ -434,6 +446,11 @@ export default function App() {
               { id: 'pcb', label: 'PCB Layout', icon: CircuitBoard },
               { id: 'truth', label: 'Truth Table', icon: Table2 },
               { id: 'waveforms', label: 'Waveforms', icon: Activity },
+              {
+                id: 'diagnostics',
+                label: 'Test',
+                icon: diagnostics.verdict === 'fail' ? ShieldAlert : ShieldCheck,
+              },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
             <button
@@ -445,8 +462,31 @@ export default function App() {
                   : 'border border-transparent text-slate-300/80 hover:text-white'
               }`}
             >
-              <Icon className={`h-3.5 w-3.5 ${view === id ? 'text-emerald-300' : ''}`} />
+              <Icon
+                className={`h-3.5 w-3.5 ${
+                  id === 'diagnostics'
+                    ? diagnostics.verdict === 'fail'
+                      ? 'text-rose-400'
+                      : diagnostics.verdict === 'warning'
+                        ? 'text-amber-300'
+                        : 'text-emerald-300'
+                    : view === id
+                      ? 'text-emerald-300'
+                      : ''
+                }`}
+              />
               <span className="hidden sm:inline">{label}</span>
+              {id === 'diagnostics' && (diagnostics.errorCount > 0 || diagnostics.warningCount > 0) && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 font-mono text-[9px] font-bold ${
+                    diagnostics.errorCount > 0
+                      ? 'bg-rose-500/35 text-rose-100'
+                      : 'bg-amber-500/30 text-amber-100'
+                  }`}
+                >
+                  {diagnostics.errorCount + diagnostics.warningCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -632,6 +672,7 @@ export default function App() {
             wires={project.wires}
             pinValues={sim.pinValues}
             selectedId={selectedId}
+            faultCompIds={diagnostics.errorCount > 0 ? diagnostics.faultCompIds : []}
             onSelect={setSelectedId}
             onMoveComponent={(id, x, y) =>
               setProject((p) => ({
@@ -672,6 +713,17 @@ export default function App() {
             components={project.components}
             history={history}
             onClear={() => setHistory([])}
+          />
+        )}
+
+        {view === 'diagnostics' && (
+          <DiagnosticsView
+            report={diagnostics}
+            onRunStressTest={() => setStressSweepRun(true)}
+            onLocateComponent={(compId) => {
+              setSelectedId(compId);
+              setView('schematic');
+            }}
           />
         )}
 

@@ -201,4 +201,4 @@ export interface WaveformSample {
   values: Record<string, LogicValue>;
 }
 
-export type AppView = 'schematic' | 'pcb' | 'truth' | 'waveforms';
+export type AppView = 'schematic' | 'pcb' | 'truth' | 'waveforms' | 'diagnostics';

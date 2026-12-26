@@ -8,6 +8,7 @@ interface Props {
   wires: Wire[];
   pinValues: Record<string, LogicValue>;
   selectedId: string | null;
+  faultCompIds?: string[];
   onSelect: (id: string | null) => void;
   onMoveComponent: (id: string, x: number, y: number) => void;
   onAddComponent: (type: ComponentType, x: number, y: number) => void;
@@ -51,6 +52,7 @@ export const SchematicCanvas: React.FC<Props> = ({
   wires,
   pinValues,
   selectedId,
+  faultCompIds = [],
   onSelect,
   onMoveComponent,
   onAddComponent,
@@ -364,6 +366,22 @@ export const SchematicCanvas: React.FC<Props> = ({
                 }}
                 style={{ cursor: 'move' }}
               >
+                {/* Live Fault Highlight Ring */}
+                {faultCompIds.includes(c.id) && (
+                  <rect
+                    x={-8}
+                    y={-18}
+                    width={def.width + 16}
+                    height={def.height + 26}
+                    rx={12}
+                    fill="rgba(244, 63, 94, 0.08)"
+                    stroke="#fb7185"
+                    strokeWidth={1.6}
+                    strokeDasharray="5 4"
+                    pointerEvents="none"
+                  />
+                )}
+
                 {/* Component label above */}
                 <text
                   x={def.width / 2}
